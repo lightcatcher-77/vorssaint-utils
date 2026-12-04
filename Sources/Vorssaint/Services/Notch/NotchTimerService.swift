@@ -30,11 +30,11 @@ final class NotchTimerService: ObservableObject {
         scheduleCompletion()
     }
 
-    func start(mode: NotchTimerMode, minutes: Int) {
+    func start(mode: NotchTimerMode, minutes: Int, elapsed: TimeInterval = 0) {
         guard !suspended, NotchTimerSupport.isEnabled() else { return }
         guard !session.hasSession else { return }
         alert.stop()
-        session.start(mode: mode, minutes: minutes, now: now, configuration: .load())
+        session.start(mode: mode, minutes: minutes, now: now, configuration: .load(), elapsed: elapsed)
         scheduleCompletion()
         NotchService.shared.reactMascot(.ready)
     }
@@ -54,6 +54,15 @@ final class NotchTimerService: ObservableObject {
         session.startNext(at: now)
         scheduleCompletion()
         NotchService.shared.reactMascot(.ready)
+    }
+
+    func handle(_ command: NotchTimerCommand) {
+        switch command {
+        case let .start(mode, minutes, elapsed): start(mode: mode, minutes: minutes, elapsed: elapsed)
+        case .pause: if session.isRunning { pauseOrResume() }
+        case .resume: if session.isPaused { pauseOrResume() }
+        case .stop: cancel()
+        }
     }
 
     func cancel() {

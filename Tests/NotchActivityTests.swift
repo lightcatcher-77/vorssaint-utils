@@ -12,6 +12,7 @@ enum NotchActivityTests {
         lowBatteryContracts(suite)
         pomodoroContracts(suite)
         stopwatchContracts(suite)
+        timerLinkContracts(suite)
         modePickerContracts(suite)
         rulerContracts(suite)
         compactTimerContracts(suite)
@@ -232,6 +233,42 @@ enum NotchActivityTests {
         let cancelledSounds = sounds
         settle()
         suite.expect(sounds == cancelledSounds, "dismissal prevents delayed playback")
+    }
+
+    /// `vorssaint://timer/…` links from Shortcuts and other apps.
+    private static func timerLinkContracts(_ suite: TestSuite) {
+        func decode(_ text: String) -> NotchTimerCommand? { URL(string: text).flatMap(NotchTimerCommand.decode) }
+        suite.expect(decode("vorssaint://timer/start") == .start(mode: .stopwatch, minutes: 25, elapsed: 0),
+                     "a bare start link starts a stopwatch")
+        suite.expect(decode("vorssaint://timer/start?mode=timer&minutes=10") == .start(mode: .timer, minutes: 10, elapsed: 0),
+                     "a timer link carries its minutes")
+        suite.expect(decode("vorssaint://timer/start?mode=Stopwatch&elapsed=754.5") == .start(mode: .stopwatch, minutes: 25, elapsed: 754.5),
+                     "a stopwatch link continues an outside reading")
+        suite.expect(decode("vorssaint://timer/start?mode=timer&elapsed=60") == .start(mode: .timer, minutes: 25, elapsed: 0),
+                     "countdowns ignore an elapsed reading")
+        for bad in ["-5", "nan", "inf", "x"] {
+            suite.expect(decode("vorssaint://timer/start?elapsed=\(bad)") == .start(mode: .stopwatch, minutes: 25, elapsed: 0),
+                         "an unusable elapsed reading starts from zero: \(bad)")
+        }
+        suite.expect(decode("vorssaint://timer/start?mode=lap") == .start(mode: .stopwatch, minutes: 25, elapsed: 0),
+                     "an unknown mode falls back to the stopwatch")
+        suite.expect(decode("vorssaint://timer/pause") == .pause && decode("vorssaint://timer/resume") == .resume
+                     && decode("VORSSAINT://Timer/STOP") == .stop, "pause, resume and stop links decode in any case")
+        suite.expect(decode("vorssaint-dev://timer/stop") == .stop, "the Developer app answers its own scheme")
+        for other in ["vorssaint://timer/lap", "vorssaint://timer", "vorssaint://clipboard/start",
+                      "vorssaint-new-file://timer/start", "https://timer/start"] {
+            suite.expect(decode(other) == nil, "other links are not timer commands: \(other)")
+        }
+
+        var stopwatch = NotchTimerSession()
+        stopwatch.start(mode: .stopwatch, minutes: 1, now: 1_000, elapsed: 754.5)
+        suite.expect(stopwatch.reading(at: 1_010) == 764.5, "a stopwatch started from a link continues the outside reading")
+        var invalid = NotchTimerSession()
+        invalid.start(mode: .stopwatch, minutes: 1, now: 1_000, elapsed: -.infinity)
+        suite.expect(invalid.reading(at: 1_010) == 10, "an invalid elapsed reading cannot move the anchor")
+        var countdown = NotchTimerSession()
+        countdown.start(mode: .timer, minutes: 5, now: 100, elapsed: 60)
+        suite.expect(countdown.reading(at: 100) == 300, "countdowns ignore an elapsed reading")
     }
 
     private static func timerContracts(_ suite: TestSuite) {

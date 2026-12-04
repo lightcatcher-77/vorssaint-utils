@@ -123,8 +123,11 @@ struct NotchTimerSession: Equatable {
         return pausedReading ?? (completed || countsUp ? 0 : duration)
     }
 
+    /// `elapsed` lets a stopwatch continue a reading kept elsewhere, such as
+    /// another app's time tracking; countdowns ignore it.
     mutating func start(mode: NotchTimerMode, minutes: Int, now: TimeInterval,
-                        configuration: NotchPomodoroConfiguration = NotchPomodoroConfiguration()) {
+                        configuration: NotchPomodoroConfiguration = NotchPomodoroConfiguration(),
+                        elapsed: TimeInterval = 0) {
         guard !hasSession, now.isFinite else { return }
         self.mode = mode
         self.configuration = configuration
@@ -141,7 +144,7 @@ struct NotchTimerSession: Equatable {
         case .stopwatch:
             phase = .stopwatch
             duration = 0
-            anchor = now
+            anchor = now - (elapsed.isFinite ? max(0, elapsed) : 0)
         }
     }
 
@@ -183,6 +186,34 @@ struct NotchTimerSession: Equatable {
     }
 
     mutating func cancel() { self = Self() }
+}
+
+/// `vorssaint://timer/start|pause|resume|stop` links, so Shortcuts and other
+/// apps can drive the island timer. `start` takes `mode` (timer, pomodoro or
+/// stopwatch, default stopwatch), `minutes` for a timer and `elapsed` seconds
+/// for a stopwatch. Like the Start button, it never replaces a running timer.
+/// The Developer app answers the same links under `vorssaint-dev://`.
+enum NotchTimerCommand: Equatable {
+    case start(mode: NotchTimerMode, minutes: Int, elapsed: TimeInterval)
+    case pause, resume, stop
+
+    static func decode(_ url: URL) -> Self? {
+        guard ["vorssaint", "vorssaint-dev"].contains(url.scheme?.lowercased() ?? ""),
+              url.host?.lowercased() == "timer" else { return nil }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        switch url.path.lowercased() {
+        case "/start":
+            let mode = value("mode").flatMap { NotchTimerMode(rawValue: $0.lowercased()) } ?? .stopwatch
+            let minutes = value("minutes").flatMap { Int($0) } ?? 25
+            let elapsed = value("elapsed").flatMap { Double($0) }.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0
+            return .start(mode: mode, minutes: minutes, elapsed: mode == .stopwatch ? elapsed : 0)
+        case "/pause": return .pause
+        case "/resume": return .resume
+        case "/stop": return .stop
+        default: return nil
+        }
+    }
 }
 
 enum NotchTimerSupport {
