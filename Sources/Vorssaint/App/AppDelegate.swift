@@ -81,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     // MARK: - Lifecycle
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        urls.compactMap(NotchTimerCommand.decode).forEach(NotchTimerService.shared.handle)
         FinderNewFileService.handleOpenURLs(urls)
     }
 
