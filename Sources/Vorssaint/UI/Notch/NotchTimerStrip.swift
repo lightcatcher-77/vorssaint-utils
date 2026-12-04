@@ -46,11 +46,18 @@ struct NotchTimerStrip: View {
                     if geometry.compactActivityWingWidth >= 28 {
                         if let companion {
                             NotchCompanionMark(companion: companion, geometry: geometry)
+                        } else if timer.label?.goal != nil {
+                            // A linked timer with a goal shows its progress as a ring.
+                            TimelineView(.periodic(from: .now, by: 5)) { _ in
+                                NotchTimerProgressRing(fraction: timer.label?.progress(timer.session.reading(at: timer.now)) ?? 0,
+                                                       tint: NotchTimerLabel.tint(timer.label))
+                                    .frame(width: iconSize, height: iconSize)
+                            }
                         } else {
                             Image(systemName: timer.session.completed ? "checkmark.circle"
                                   : timer.session.isPaused ? "pause.circle" : timer.session.countsUp ? "stopwatch" : "timer")
                                 .font(.system(size: iconSize, weight: .medium))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(NotchTimerLabel.tint(timer.label))
                         }
                     }
                 }
@@ -60,7 +67,7 @@ struct NotchTimerStrip: View {
                 .contentShape(Rectangle())
             }
             .accessibilityLabel(companion.map { NotchCompanionMark.label($0, language: l10n.language) }
-                                ?? FeatureStrings.notchActivities(l10n.language).phase(timer.session.phase))
+                                ?? timer.label?.title ?? FeatureStrings.notchActivities(l10n.language).phase(timer.session.phase))
             Color.clear.frame(width: geometry.compactActivityCameraGap)
             if timer.session.isRunning {
                 TimelineView(.periodic(from: Date(timeIntervalSinceNow: NotchTimerSupport.tickScheduleOffset(
@@ -85,7 +92,7 @@ struct NotchTimerStrip: View {
                 if geometry.compactActivityWingWidth >= 42 {
                     Text(text)
                         .font(.system(size: textSize, weight: .medium)).monospacedDigit()
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(NotchTimerLabel.tint(timer.label))
                         .lineLimit(1).minimumScaleFactor(0.65)
                         .modifier(NotchRollingDigits(value: text, countsDown: !timer.session.countsUp, everySecond: false))
                         // A reading that gains or loses a character, like
@@ -103,6 +110,28 @@ struct NotchTimerStrip: View {
         }
         .accessibilityLabel(FeatureStrings.notchActivities(l10n.language).phase(timer.session.phase))
         .accessibilityValue(NotchTimerSupport.clockText(for: timer.session, at: now))
+    }
+}
+
+extension NotchTimerLabel {
+    /// The label's color for a timer's readings, the timer's orange without one.
+    static func tint(_ label: NotchTimerLabel?) -> Color {
+        label?.color.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? .orange
+    }
+}
+
+struct NotchTimerProgressRing: View {
+    let fraction: Double
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(tint.opacity(0.25), lineWidth: 2.5)
+            Circle().trim(from: 0, to: fraction)
+                .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .padding(1.25)
     }
 }
 
