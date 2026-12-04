@@ -260,6 +260,19 @@ enum NotchActivityTests {
             suite.expect(decode(other) == nil, "other links are not timer commands: \(other)")
         }
 
+        guard case let .start(_, _, _, label)? = decode("vorssaint://timer/start?title=%20Write%20report%20&color=4CD97B&goal=3600"),
+              let label else { return suite.expect(false, "a link with a title, color and goal carries a label") }
+        suite.expect(label.title == "Write report" && label.color == ColorValue(text: "#4CD97B") && label.goal == 3600,
+                     "the label keeps the trimmed title, the hex color with or without # and the goal")
+        suite.expect(label.progress(900) == 0.25 && label.progress(7_200) == 1 && label.progress(-5) == 0,
+                     "progress runs from 0 to 1 toward the goal")
+        suite.expect(NotchTimerLabel(title: " ", color: "nope", goal: "-1") == nil,
+                     "a label with nothing usable is no label")
+        suite.expect(NotchTimerLabel(title: String(repeating: "x", count: 500), color: nil, goal: nil)?.title?.count
+                     == NotchTimerLabel.maxTitleLength, "a long title is cut")
+        suite.expect(NotchTimerLabel(title: nil, color: "#4CD97B", goal: nil)?.progress(10) == nil,
+                     "without a goal there is no progress")
+
         var stopwatch = NotchTimerSession()
         stopwatch.start(mode: .stopwatch, minutes: 1, now: 1_000, elapsed: 754.5)
         suite.expect(stopwatch.reading(at: 1_010) == 764.5, "a stopwatch started from a link continues the outside reading")

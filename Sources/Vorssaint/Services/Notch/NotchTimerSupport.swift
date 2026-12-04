@@ -192,9 +192,10 @@ struct NotchTimerSession: Equatable {
 /// apps can drive the island timer. `start` takes `mode` (timer, pomodoro or
 /// stopwatch, default stopwatch), `minutes` for a timer and `elapsed` seconds
 /// for a stopwatch. Like the Start button, it never replaces a running timer.
+/// `title`, `color` (hex) and `goal` (seconds) describe what the timer is for.
 /// The Developer app answers the same links under `vorssaint-dev://`.
 enum NotchTimerCommand: Equatable {
-    case start(mode: NotchTimerMode, minutes: Int, elapsed: TimeInterval)
+    case start(mode: NotchTimerMode, minutes: Int, elapsed: TimeInterval, label: NotchTimerLabel? = nil)
     case pause, resume, stop
 
     static func decode(_ url: URL) -> Self? {
@@ -207,12 +208,36 @@ enum NotchTimerCommand: Equatable {
             let mode = value("mode").flatMap { NotchTimerMode(rawValue: $0.lowercased()) } ?? .stopwatch
             let minutes = value("minutes").flatMap { Int($0) } ?? 25
             let elapsed = value("elapsed").flatMap { Double($0) }.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } ?? 0
-            return .start(mode: mode, minutes: minutes, elapsed: mode == .stopwatch ? elapsed : 0)
+            return .start(mode: mode, minutes: minutes, elapsed: mode == .stopwatch ? elapsed : 0,
+                          label: NotchTimerLabel(title: value("title"), color: value("color"), goal: value("goal")))
         case "/pause": return .pause
         case "/resume": return .resume
         case "/stop": return .stop
         default: return nil
         }
+    }
+}
+
+/// What an app that starts the timer from a link says it is for: a title,
+/// a color for the readings and a goal that fills a progress bar.
+struct NotchTimerLabel: Equatable {
+    static let maxTitleLength = 80
+    let title: String?
+    let color: ColorValue?
+    let goal: TimeInterval?
+
+    /// Nil when the link names nothing usable.
+    init?(title: String?, color: String?, goal: String?) {
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.title = trimmed.isEmpty ? nil : String(trimmed.prefix(Self.maxTitleLength))
+        self.color = color.flatMap { ColorValue(text: $0.hasPrefix("#") ? $0 : "#" + $0) }
+        self.goal = goal.flatMap { Double($0) }.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        if self.title == nil, self.color == nil, self.goal == nil { return nil }
+    }
+
+    /// How far a stopwatch reading is toward the goal, from 0 to 1.
+    func progress(_ reading: TimeInterval) -> Double? {
+        goal.map { reading.isFinite ? min(1, max(0, reading / $0)) : 0 }
     }
 }
 

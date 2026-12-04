@@ -18,6 +18,8 @@ struct NotchTimerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.notchBand) private var band
     private var text: NotchActivityStrings { FeatureStrings.notchActivities(l10n.language) }
+    /// A linked timer's color while it runs, the ruler's orange otherwise.
+    private var accent: Color { service.session.hasSession ? NotchTimerLabel.tint(service.label) : .orange }
 
     var body: some View {
         Group {
@@ -196,16 +198,17 @@ struct NotchTimerView: View {
             Spacer(minLength: 0)
             if service.session.isRunning {
                 TimelineView(.periodic(from: Date(timeIntervalSinceNow: NotchTimerSupport.tickScheduleOffset(
-                    for: service.session, at: service.now)), by: 1)) { _ in reading }
+                    for: service.session, at: service.now)), by: 1)) { _ in readingWithProgress }
             } else {
-                reading
+                readingWithProgress
             }
         }
         .frame(height: NotchLayout.timer(mode: service.session.mode, hasSession: true, height: size.height))
     }
 
     private var phaseTitle: String {
-        service.session.cycleFinished ? text.pomodoroFinished
+        if let title = service.label?.title, !service.session.completed { return title }
+        return service.session.cycleFinished ? text.pomodoroFinished
             : service.session.completed ? text.finished : text.phase(service.session.phase)
     }
 
@@ -216,7 +219,7 @@ struct NotchTimerView: View {
         let progress = service.session.mode == .pomodoro
             ? String(format: text.sessionProgress, service.session.sessionNumber, service.session.configuration.totalSessions)
             : nil
-        let phase = Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.orange)
+        let phase = Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(accent)
         let place = progress.map { Text($0).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary) }
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -234,9 +237,22 @@ struct NotchTimerView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var reading: some View {
+    /// A linked timer with a goal adds a wide progress bar under a smaller clock.
+    @ViewBuilder private var readingWithProgress: some View {
+        if let progress = service.label?.progress(service.session.reading(at: service.now)) {
+            VStack(alignment: .trailing, spacing: 8) {
+                reading(size: 44)
+                NotchMeter(value: progress, height: 8, tint: accent)
+                    .frame(width: 180, height: 8)
+            }
+        } else {
+            reading(size: 62)
+        }
+    }
+
+    private func reading(size: CGFloat) -> some View {
         let value = NotchTimerSupport.clockText(for: service.session, at: service.now)
-        return clock(value, size: 62)
+        return clock(value, size: size)
             .modifier(NotchRollingDigits(value: value, countsDown: !service.session.countsUp))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(phaseTitle)
@@ -325,7 +341,7 @@ struct NotchTimerView: View {
     private func clock(_ value: String, size: CGFloat) -> some View {
         Text(value)
             .font(.system(size: size, weight: .thin)).monospacedDigit()
-            .foregroundStyle(.orange)
+            .foregroundStyle(accent)
             .lineLimit(1).minimumScaleFactor(0.5)
     }
 
@@ -333,9 +349,9 @@ struct NotchTimerView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 23, weight: .semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(accent)
                 .frame(width: 52, height: 52)
-                .background(Color.orange.opacity(0.28), in: Circle())
+                .background(accent.opacity(0.28), in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 26))

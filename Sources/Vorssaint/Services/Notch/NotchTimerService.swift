@@ -9,6 +9,8 @@ import Combine
 final class NotchTimerService: ObservableObject {
     static let shared = NotchTimerService()
     @Published private(set) var session = NotchTimerSession()
+    /// Set by a `vorssaint://timer/start` link, cleared with the session.
+    @Published private(set) var label: NotchTimerLabel?
     private let origin = ContinuousClock.now
     private var completionTask: Task<Void, Never>?
     /// Wakes for the last seconds of a countdown, which the companion watches.
@@ -30,10 +32,11 @@ final class NotchTimerService: ObservableObject {
         scheduleCompletion()
     }
 
-    func start(mode: NotchTimerMode, minutes: Int, elapsed: TimeInterval = 0) {
+    func start(mode: NotchTimerMode, minutes: Int, elapsed: TimeInterval = 0, label: NotchTimerLabel? = nil) {
         guard !suspended, NotchTimerSupport.isEnabled() else { return }
         guard !session.hasSession else { return }
         alert.stop()
+        self.label = label
         session.start(mode: mode, minutes: minutes, now: now, configuration: .load(), elapsed: elapsed)
         scheduleCompletion()
         NotchService.shared.reactMascot(.ready)
@@ -58,7 +61,7 @@ final class NotchTimerService: ObservableObject {
 
     func handle(_ command: NotchTimerCommand) {
         switch command {
-        case let .start(mode, minutes, elapsed): start(mode: mode, minutes: minutes, elapsed: elapsed)
+        case let .start(mode, minutes, elapsed, label): start(mode: mode, minutes: minutes, elapsed: elapsed, label: label)
         case .pause: if session.isRunning { pauseOrResume() }
         case .resume: if session.isPaused { pauseOrResume() }
         case .stop: cancel()
@@ -71,6 +74,7 @@ final class NotchTimerService: ObservableObject {
         countdownTask?.cancel(); countdownTask = nil
         NotchService.shared.endMascotCountdown(retreating: false)
         session.cancel()
+        label = nil
     }
 
     func suspend() {
